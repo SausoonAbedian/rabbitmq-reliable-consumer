@@ -19,9 +19,14 @@ public interface IMessageHandler
 /// <param name="Attempt">Retries already made: 0 on the first delivery.</param>
 /// <param name="Redelivered">The broker's redelivered flag: this delivery was handed out before and not acked.</param>
 /// <param name="Body">A copy of the body, safe to keep after the delivery handler returns.</param>
+/// <param name="CorrelationId">The correlation-id property, if the publisher set one.</param>
+/// <param name="Headers">All headers as the broker delivered them (string values arrive as UTF-8 bytes;
+/// read them with <see cref="MessageHeaders.ReadString"/> and <see cref="MessageHeaders.ReadInt"/>).</param>
 public sealed record InboundMessage(
     string MessageId,
     string MessageType,
     int Attempt,
     bool Redelivered,
-    byte[] Body);
+    byte[] Body,
+    string? CorrelationId = null,
+    IDictionary<string, object?>? Headers = null);

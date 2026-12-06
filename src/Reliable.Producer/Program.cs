@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Reliable.Messaging;
+using Reliable.Sample;
 using RabbitMQ.Client;
 
 // Usage:
@@ -17,7 +18,8 @@ var prefix = options.GetValueOrDefault("prefix", Guid.NewGuid().ToString("N")[..
 var factory = RabbitSettings.CreateFactory("reliable-producer");
 await using var connection = await factory.CreateConnectionAsync();
 await using var publisher = await ReliablePublisher.CreateAsync(connection);
-await Topology.DeclareAsync(publisher.Channel, RetryPolicy.FromEnvironment());
+var names = TopologyNames.Default;
+await Topology.DeclareAsync(publisher.Channel, RetryPolicy.FromEnvironment(), names);
 
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 for (var i = 1; i <= count; i++)
@@ -33,7 +35,7 @@ for (var i = 1; i <= count; i++)
         Headers = new Dictionary<string, object?> { [MessageHeaders.Attempt] = 0 },
     };
 
-    await publisher.PublishAsync(Topology.WorkExchange, Topology.WorkRoutingKey, properties, body);
+    await publisher.PublishAsync(names.WorkExchange, names.WorkRoutingKey, properties, body);
     JsonLog.Write("confirmed", messageId, new { kind, n = i });
     if (intervalMs > 0 && i < count) await Task.Delay(intervalMs);
 }

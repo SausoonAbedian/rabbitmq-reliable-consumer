@@ -57,7 +57,7 @@ c poison          PASS           1                 0       4      1  parked afte
 d broker restart  PASS          40                 5       0      0  40 of 40 applied once; restart 2.9 s
 ```
 
-The whole run took 126 s. The real retry delays are 5 s, 30 s and 5 min; for the poison drill the script sets
+The whole run took 112 s. The real retry delays are 5 s, 30 s and 5 min; for the poison drill the script sets
 `RETRY_TIERS_SECONDS=2,4,6` and says so in its output, so that drill took 13 s instead of about 5.5 minutes.
 
 Logins are dev-only values for disposable containers: RabbitMQ `dev` / `dev`, SQL Server `sa` /
@@ -120,14 +120,17 @@ producer ── persistent + confirm ──► reliable.work ──► consumer 
 |---|---|
 | `src/Reliable.Messaging/` | the reusable part: topology, headers, retry policy, publisher with confirms, consumer loop, inbox, and the handler interface |
 | `src/Reliable.Messaging/IMessageHandler.cs` | the seam: one method that gets the message plus the SQL connection and transaction |
-| `src/Reliable.Messaging/OrderMessage.cs` | the sample's message contract, shared by producer and handler; replaced together with the handler |
+| `src/Sample.Contracts/OrderMessage.cs` | the sample's message contract, linked into the producer and the consumer; not part of the reusable folder |
 | `src/Reliable.Consumer/` | the host process and the sample handler (`OrderLineHandler`, one row in `dbo.order_lines` per message) |
 | `src/Reliable.Producer/` | command-line producer used by the drills |
 | `sql/001_inbox.sql` | inbox and effect tables, plus a retention example |
 | `drill.ps1` | the four drills |
 | `docs/` | topology, the duplicate window, the outbox note |
 
-Another service can copy `src/Reliable.Messaging` and supply its own `IMessageHandler` and message contract.
+Another service can copy `src/Reliable.Messaging` unchanged and supply its own `IMessageHandler` and message
+contract. `TopologyNames` gives each service its own queues (prefix `bookings` gives `bookings.work`,
+`bookings.delay.5s`, `bookings.parking-lot`; this repo uses the prefix `reliable`), the consumer can handle several
+deliveries at once (`concurrency`, default 1), and the handler sees the correlation id and every header.
 `OrderLineHandler` is the only class that implements the interface here.
 
 ## Recover a parked message

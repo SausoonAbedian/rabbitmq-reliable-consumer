@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Reliable.Messaging;
+using Reliable.Sample;
 
 namespace Reliable.Consumer;
 

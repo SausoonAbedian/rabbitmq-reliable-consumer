@@ -3,30 +3,43 @@ using RabbitMQ.Client;
 namespace Reliable.Messaging;
 
 /// <summary>
-/// Names and declaration of every exchange and queue. Declaring is idempotent: running it again with the same
-/// arguments is a no-op, so both the producer and the consumer call it at start-up.
+/// The names of one consumer's exchange and queues, all derived from a prefix, so several services can each
+/// own a set: prefix "bookings" gives bookings.work, bookings.delay.5s, bookings.parking-lot.
 /// </summary>
-public static class Topology
+public sealed record TopologyNames(string Prefix)
 {
-    public const string WorkExchange = "reliable.work";
-    public const string WorkQueue = "reliable.work";
-    public const string WorkRoutingKey = "work";
-    public const string ParkingLotQueue = "reliable.parking-lot";
+    /// <summary>The names this repo's own producer, consumer and drills use.</summary>
+    public static readonly TopologyNames Default = new("reliable");
+
+    public string WorkExchange => $"{Prefix}.work";
+    public string WorkQueue => $"{Prefix}.work";
+    public string WorkRoutingKey => "work";
+    public string ParkingLotQueue => $"{Prefix}.parking-lot";
 
     /// <summary>
     /// One delay queue per tier, named by its delay. Queue TTL is fixed when a queue is declared and cannot be
     /// changed later, so a different tier set (for example the drill's 2,4,6 s) gets its own queues instead of
     /// clashing with the existing ones.
     /// </summary>
-    public static string DelayQueue(TimeSpan delay) => $"reliable.delay.{(int)delay.TotalSeconds}s";
+    public string DelayQueue(TimeSpan delay) => $"{Prefix}.delay.{(int)delay.TotalSeconds}s";
+}
 
-    public static async Task DeclareAsync(IChannel channel, RetryPolicy retryPolicy, CancellationToken ct = default)
+/// <summary>
+/// Declares every exchange and queue. Declaring is idempotent: running it again with the same arguments is a
+/// no-op, so both the producer and the consumer call it at start-up.
+/// </summary>
+public static class Topology
+{
+    public static async Task DeclareAsync(IChannel channel, RetryPolicy retryPolicy, TopologyNames? names = null,
+        CancellationToken ct = default)
     {
-        await channel.ExchangeDeclareAsync(WorkExchange, ExchangeType.Direct, durable: true, autoDelete: false,
+        names ??= TopologyNames.Default;
+        await channel.ExchangeDeclareAsync(names.WorkExchange, ExchangeType.Direct, durable: true, autoDelete: false,
             cancellationToken: ct);
-        await channel.QueueDeclareAsync(WorkQueue, durable: true, exclusive: false, autoDelete: false,
+        await channel.QueueDeclareAsync(names.WorkQueue, durable: true, exclusive: false, autoDelete: false,
             cancellationToken: ct);
-        await channel.QueueBindAsync(WorkQueue, WorkExchange, WorkRoutingKey, cancellationToken: ct);
+        await channel.QueueBindAsync(names.WorkQueue, names.WorkExchange, names.WorkRoutingKey,
+            cancellationToken: ct);
 
         foreach (var delay in retryPolicy.Tiers)
         {
@@ -35,14 +48,14 @@ public static class Topology
             var arguments = new Dictionary<string, object?>
             {
                 ["x-message-ttl"] = (int)delay.TotalMilliseconds,
-                ["x-dead-letter-exchange"] = WorkExchange,
-                ["x-dead-letter-routing-key"] = WorkRoutingKey,
+                ["x-dead-letter-exchange"] = names.WorkExchange,
+                ["x-dead-letter-routing-key"] = names.WorkRoutingKey,
             };
-            await channel.QueueDeclareAsync(DelayQueue(delay), durable: true, exclusive: false, autoDelete: false,
-                arguments: arguments, cancellationToken: ct);
+            await channel.QueueDeclareAsync(names.DelayQueue(delay), durable: true, exclusive: false,
+                autoDelete: false, arguments: arguments, cancellationToken: ct);
         }
 
-        await channel.QueueDeclareAsync(ParkingLotQueue, durable: true, exclusive: false, autoDelete: false,
+        await channel.QueueDeclareAsync(names.ParkingLotQueue, durable: true, exclusive: false, autoDelete: false,
             cancellationToken: ct);
     }
 }
