@@ -1,0 +1,43 @@
+# Local development only. The logins below are throwaway values for disposable containers.
+services:
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    hostname: rabbitmq          # fixed, so the node name and its stored messages survive a container restart
+    environment:
+      # guest/guest only works from loopback inside the container, and the consumer runs on the host,
+      # so a dev user is set here.
+      RABBITMQ_DEFAULT_USER: "dev"
+      RABBITMQ_DEFAULT_PASS: "dev"
+    ports:
+      - "5672:5672"     # AMQP
+      - "15672:15672"   # management UI
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Reliable_Dev_Pass1"
+      MSSQL_PID: "Developer"
+    ports:
+      - "14330:1433"   # 14330 on the host, so a local SQL Server on 1433 is not affected
+    volumes:
+      - sqldata:/var/opt/mssql
+      - ./sql:/sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  rabbitdata:
+  sqldata:

@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Reliable.Consumer/Reliable.Consumer.csproj" />
+    <Project Path="src/Reliable.Messaging/Reliable.Messaging.csproj" />
+    <Project Path="src/Reliable.Producer/Reliable.Producer.csproj" />
+  </Folder>
+</Solution>

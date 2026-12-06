@@ -1,0 +1,67 @@
+drill.ps1 run started 2026-12-06 19:15:33 UTC
+RabbitMQ 4.2.9; SQL Server 16.0.4315.2 Developer Edition (64-bit); RabbitMQ.Client 7.3.0; prefetch 5
+
+(a) crash: kill the consumer while a slow message is in flight
+  published 1 slow message (15 s in the handler) and 4 normal messages behind it
+  killed consumer process 37040 with Stop-Process -Force while crash-slow-001 was in its handler
+  effect rows right after the kill (transaction rolled back)      0  (expected 0) ok
+  messages ready in reliable.work after the kill                  5  (expected 5) ok
+  effect rows (order_lines)                                       5  (expected 5) ok
+  distinct message ids in order_lines                             5  (expected 5) ok
+  inbox rows                                                      5  (expected 5) ok
+  messages left in any queue                                      0  (expected 0) ok
+  deliveries flagged redelivered after the restart                5  (expected 5) ok
+  result: PASS
+
+(b) duplicates: one message id published 5 times, then a crash between commit and ack
+  published message id dup-001 five times (5 confirms)
+  effect rows for dup-001                                         1  (expected 1) ok
+  duplicate-skipped log lines for dup-001                         4  (expected 4) ok
+  step 5: consumer started with FAULT_CRASH_AFTER_COMMIT=1
+  consumer exited by itself after committing window-001        True  (expected True) ok
+  effect rows for window-001 (committed, not acked)               1  (expected 1) ok
+  window-001 back in reliable.work (ack never sent)               1  (expected 1) ok
+  window-001 redelivery counted as duplicate-skipped              1  (expected 1) ok
+  effect rows for window-001 after the redelivery                 1  (expected 1) ok
+  messages left in any queue                                      0  (expected 0) ok
+  result: PASS
+
+(c) poison: lab tiers 2,4,6 s; defaults 5,30,300 s
+  published poison-001 (always fails) and failonce-001 (fails on its first delivery only)
+  deliveries of poison-001                                        4  (expected 4) ok
+  retries scheduled for poison-001                                3  (expected 3) ok
+  messages in reliable.parking-lot                                1  (expected 1) ok
+  effect rows for poison-001                                      0  (expected 0) ok
+  retries scheduled for failonce-001                              1  (expected 1) ok
+  effect rows for failonce-001                                    1  (expected 1) ok
+  poison-001 retry delays (s): 2,4,6
+  parked message id: poison-001
+  header x-failure-reason: failed after 4 deliveries (3 retries): simulated poison message: the handler always fails
+  header x-attempt: 3
+  parked message carries x-failure-reason                      True  (expected True) ok
+  drill (c) took 13.2 s
+  result: PASS
+
+(d) broker restart: restart the RabbitMQ container with messages in flight
+  published restart-a-001..020 (0.5 s each in the handler)
+  producer publishing restart-b-001..020 in the background, one every 0.4 s
+  restarted the rabbitmq container (docker compose restart took 2.9 s); effect rows before the restart: 4
+  producer exit code                                              0  (expected 0) ok
+  producer confirms                                              20  (expected 20) ok
+  producer publish retries during the outage: 7
+  consumer reconnected (connection-recovered log line)         True  (expected True) ok
+  distinct message ids in order_lines                            40  (expected 40) ok
+  effect rows (no message applied twice)                         40  (expected 40) ok
+  inbox rows                                                     40  (expected 40) ok
+  messages left in any queue                                      0  (expected 0) ok
+  acks lost when the channel closed: 5; redelivered deliveries: 5
+  result: PASS
+
+Summary (counts from the consumer logs of each drill)
+drill             result processed duplicate-skipped retried parked  note
+a crash           PASS           5                 0       0      0  redelivered 5, lost 0
+b duplicates      PASS           1                 5       0      0  window-001 committed by the killed run, then skipped
+c poison          PASS           1                 0       4      1  parked after 4 deliveries; lab tiers 2,4,6 s
+d broker restart  PASS          40                 5       0      0  40 of 40 applied once; restart 2.9 s
+
+lab tiers 2,4,6 s for drill (c); defaults 5,30,300 s. Whole run: 126 s.
