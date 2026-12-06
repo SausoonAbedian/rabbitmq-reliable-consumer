@@ -27,8 +27,8 @@ Retries use one delay queue per tier rather than a per-message TTL: [`docs/topol
 
 ## Run it
 
-You need Docker Desktop (Linux containers, about 6 GB of memory), the .NET 10 SDK and Windows PowerShell 5.1 or
-PowerShell 7. You do not need a local `sqlcmd`, because the script uses the one inside the SQL Server container.
+You need Docker Desktop (Linux containers, about 6 GB of memory), the .NET 10 SDK and Windows PowerShell 5.1 (the script is written to
+run in PowerShell 7 too, but was only tested in 5.1). You do not need a local `sqlcmd`, because the script uses the one inside the SQL Server container.
 
 ```powershell
 docker compose up -d       # wait until both services show (healthy) in: docker compose ps

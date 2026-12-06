@@ -13,7 +13,7 @@
     c. poison:         a message that always fails goes through 3 retries and lands in the parking lot
     d. broker restart: restart the RabbitMQ container while messages are in flight and being published
 
-  Writes everything it prints to evidence/drill-output.txt. Works in Windows PowerShell 5.1 and PowerShell 7.
+  Writes everything it prints to evidence/drill-output.txt. Tested in Windows PowerShell 5.1; written to run in PowerShell 7 too (untested).
 #>
 [CmdletBinding()]
 param(
